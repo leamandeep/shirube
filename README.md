@@ -21,57 +21,102 @@ The graph answers *"where do I find it?"* — never *"what is it?"*. Every query
 
 Paste this into your coding agent (Claude Code, Codex, Cursor, Gemini CLI, or anything with a shell) from the root of your project. It installs the CLI, installs the skill where your agent will find it, and builds the first graph. No config files, no MCP server, no cloning this repo.
 
-```text
-Set up shirube (https://github.com/leamandeep/shirube) as the memory system for this project.
-Work on whatever OS and shell you are running in; detect them, don't assume.
-
-1. Install the CLI.
-   - If `shirube --version` already works, skip to step 2.
-   - Otherwise download the prebuilt binary for this OS and CPU architecture from
-     https://github.com/leamandeep/shirube/releases/latest, put it in a directory on
-     PATH (e.g. ~/.local/bin on macOS/Linux, %USERPROFILE%\.local\bin on Windows,
-     adding it to PATH if needed), and make it executable on Unix.
-   - Only if no prebuilt binary fits, fall back to `cargo install shirube`
-     (install Rust from https://rustup.rs first if cargo is missing).
-   - Confirm with `shirube --version` and tell me where the binary lives.
-
-2. Install the skill.
-   - Copy the folder .agents/skills/shirube/ from the main branch of the repo
-     (SKILL.md plus everything under references/) into the skills directory that
-     YOU, this agent, load skills from — for example .claude/skills/shirube/ for
-     Claude Code, or .agents/skills/shirube/ for agents that follow the Agent
-     Skills convention. Use a shallow clone into a temp directory or fetch the files
-     from https://raw.githubusercontent.com/leamandeep/shirube/main/.agents/skills/shirube/
-     — whichever works here. Delete any temp clone afterwards.
-   - If you have no skills directory, put it at .agents/skills/shirube/ and add a
-     short note to AGENTS.md (or CLAUDE.md / your rules file) telling future
-     sessions to read .agents/skills/shirube/SKILL.md before answering questions
-     about this project.
-   - Never overwrite an existing skill without asking me.
-
-3. Read SKILL.md, then references/schema.md and references/protocol.md. Follow them —
-   don't invent your own schema.
-
-4. Run `shirube init` in this project to scaffold graph/nodes.jsonl,
-   graph/edges.jsonl, and index/ROOT.md. Never overwrite files that already exist.
-
-5. Ingest this project: read the entry points and the files that matter, and write
-   one node per module, function, concept, and decision worth retrieving later.
-   Give each node a prefixed id, a short routing summary (what it is + when to fetch
-   it), a path to a focused Markdown note, the source path, status, and today's date.
-   Add edges only where the source material supports them, with provenance.
-
-6. Append nodes and edges to the JSONL files, then run `shirube import` and
-   `shirube audit`. Fix everything audit reports.
-
-7. Report: OS detected, where the binary and skill were installed, nodes and edges
-   created, notes written, sources inspected, and anything you did not verify.
-
-Going forward, retrieve through the graph — `shirube search` then `shirube get` —
-and open a Markdown note or source file only when the graph routes you to it.
-Never fabricate signatures or behavior; verify from the source.
 ```
+Set up shirube (https://github.com/leamandeep/shirube) as an available memory and knowledge retrieval tool for your agent.
 
+Work on whatever OS, architecture, shell, and agent harness you are running. Detect them rather than assuming.
+
+Your task is ONLY to install the shirube CLI and integrate its skill into your agent environment.
+
+Do not initialize a project, create a knowledge graph, ingest files, or modify the current project's source files.
+
+### 1. Detect the environment
+
+- Identify the operating system and CPU architecture.
+- Identify the available shell and package management capabilities.
+- Identify the current agent harness and how it discovers and loads skills.
+- Determine the appropriate skill installation location for this harness.
+
+### 2. Install the CLI
+
+- First check whether `shirube --version` already works.
+- If installed, skip the installation and report its location and version.
+- Otherwise, download the appropriate prebuilt binary from:
+
+  https://github.com/leamandeep/shirube/releases/latest
+
+- Select the correct binary for the detected OS and CPU architecture.
+- Install it in a suitable user-level directory on PATH.
+  Examples:
+  - macOS/Linux: `~/.local/bin`
+  - Windows: `%USERPROFILE%\.local\bin`
+- Add the directory to PATH if necessary, using the appropriate mechanism for the detected OS and shell.
+- On Unix systems, ensure the binary has executable permissions.
+- Only if no compatible prebuilt binary is available, fall back to installing through Cargo. Install Rust from https://rustup.rs if necessary.
+- Verify using `shirube --version`.
+
+Report the installed version and actual binary location.
+
+### 3. Install the shirube skill
+
+Retrieve the latest skill from the main branch:
+
+https://github.com/leamandeep/shirube/tree/main/.agents/skills/shirube
+
+The skill includes:
+- `SKILL.md`
+- `references/schema.md`
+- `references/protocol.md`
+
+Install the complete skill directory into the location supported by the detected agent harness.
+
+Examples:
+- Claude Code: `.claude/skills/shirube/`
+- Agent Skills-compatible harnesses: `.agents/skills/shirube/`
+
+Use a temporary clone or fetch the individual files if necessary. Clean up temporary files afterwards.
+
+Important:
+- Never overwrite an existing shirube skill without asking.
+- Preserve unrelated skills and existing agent configuration.
+- If the harness has no native skill-discovery mechanism, install the skill under `.agents/skills/shirube/` and add a short reference to the appropriate agent instruction file (AGENTS.md, CLAUDE.md, or equivalent).
+- If the harness cannot load skills or the installation location is inaccessible, explain the limitation rather than claiming successful integration.
+
+### 4. Verify the installation
+
+- Confirm the CLI works.
+- Confirm all skill files are present.
+- Read `SKILL.md`.
+- Read `references/schema.md`.
+- Read `references/protocol.md`.
+- Verify that the skill instructions are accessible to the current agent.
+- Confirm that the CLI and skill are ready to use.
+
+Do not run `shirube init`.
+Do not create `graph/`, `index/`, or any project-specific memory files.
+Do not ingest the current repository.
+Do not modify project source files.
+
+### 5. Report the result
+
+Provide a concise report containing:
+
+- Detected OS and architecture.
+- Detected agent harness.
+- CLI version and installation location.
+- Skill installation location.
+- Verification results.
+- Any installation limitations or steps requiring manual intervention.
+
+### Going forward
+
+shirube is now available as a memory system for projects you choose to use it with.
+
+When I explicitly ask you to initialize shirube for a project, follow the installed skill instructions to scaffold the workspace, ingest relevant information, build the knowledge graph, and verify it.
+
+Until then, do not initialize or modify any project-specific memory structures.
+
+```
 Agents that support the [Agent Skills](https://agentskills.io) spec load the installed skill automatically in later sessions; it carries the same workflow plus the schema and protocol references.
 
 ## Quickstart (manual)
