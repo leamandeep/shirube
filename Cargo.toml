@@ -8,7 +8,7 @@ repository = "https://github.com/leamandeep/shirube"
 homepage = "https://github.com/leamandeep/shirube"
 readme = "README.md"
 keywords = ["knowledge-graph", "sqlite", "rag", "agent-memory", "cli"]
-categories = ["command-line-utilities", "database_interfaces"]
+categories = ["command-line-utilities", "database"]
 exclude = [".github/"]
 
 [[bin]]
