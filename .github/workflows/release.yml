@@ -97,7 +97,8 @@ jobs:
           "$SHIRUBE" search demo --limit 3
           "$SHIRUBE" audit
 
-      - name: Upload artifact
+      - name: Upload artifact (tar.gz)
+        if: runner.os != 'Windows'
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.name }}
@@ -106,7 +107,7 @@ jobs:
             ${{ matrix.name }}.tar.gz.sha256
           if-no-files-found: error
 
-      - name: Upload artifact (windows zip)
+      - name: Upload artifact (zip)
         if: runner.os == 'Windows'
         uses: actions/upload-artifact@v4
         with:
