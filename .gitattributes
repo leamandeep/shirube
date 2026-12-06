@@ -1,0 +1,17 @@
+# Normalize line endings:LF in the repository,CRLF in the working tree on Windows.
+# Without this, core.autocrlf=true rewrites every text file to CRLF on commit and
+# git warns on each touch — and shell scripts / YAML can end up with mixed endings.
+* text=auto eol=lf
+
+# Shell scripts must keep LF regardless of platform.
+*.sh text eol=lf
+
+# Binaries that must never be rewritten.
+*.png binary
+*.jpg binary
+*.gif binary
+*.ico binary
+*.dll binary
+*.so binary
+*.dylib binary
+*.exe binary
