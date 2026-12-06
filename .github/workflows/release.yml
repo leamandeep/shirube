@@ -21,18 +21,26 @@ jobs:
           - os: ubuntu-latest
             target: x86_64-unknown-linux-gnu
             name: shirube-linux-x86_64
+            smoke: true
+          # Cross-compiled: the runner is x86_64 and cannot execute an aarch64
+          # binary (Exec format error). Build and package only; no smoke test.
           - os: ubuntu-latest
             target: aarch64-unknown-linux-gnu
             name: shirube-linux-arm64
+            smoke: false
+          # macos-latest is Apple Silicon; x86_64 binaries run under Rosetta.
           - os: macos-latest
             target: x86_64-apple-darwin
             name: shirube-macos-x86_64
+            smoke: true
           - os: macos-latest
             target: aarch64-apple-darwin
             name: shirube-macos-arm64
+            smoke: true
           - os: windows-latest
             target: x86_64-pc-windows-msvc
             name: shirube-windows-x86_64
+            smoke: false
           # aarch64-pc-windows-msvc is intentionally absent: graphqlite 1.0.0
           # ships no windows-aarch64 extension binary, and src/platform.rs has no
           # cfg for that triple, so EXTENSION_BYTES is undefined and the crate
@@ -86,7 +94,7 @@ jobs:
           "$h  ${{ matrix.name }}.zip" | Out-File -Encoding ascii "dist/${{ matrix.name }}.zip.sha256"
 
       - name: Smoke test
-        if: runner.os != 'Windows'
+        if: matrix.smoke
         run: |
           SHIRUBE="$PWD/dist/${{ matrix.name }}/shirube"
           "$SHIRUBE" --version
@@ -97,6 +105,21 @@ jobs:
           "$SHIRUBE" import --no-viz
           "$SHIRUBE" search demo --limit 3
           "$SHIRUBE" audit
+
+      - name: Smoke test (windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $shirube = "$PWD/dist/${{ matrix.name }}/shirube.exe"
+          & $shirube --version
+          $work = Join-Path $env:RUNNER_TEMP "smoke"
+          New-Item -ItemType Directory -Force -Path $work | Out-Null
+          Set-Location $work
+          & $shirube init
+          '{"id":"concept:demo","type":"concept","name":"demo","summary":"Smoke test node.","status":"current"}' | Out-File -Encoding ascii graph/nodes.jsonl
+          & $shirube import --no-viz
+          & $shirube search demo --limit 3
+          & $shirube audit
 
       - name: Upload artifact (tar.gz)
         if: runner.os != 'Windows'
