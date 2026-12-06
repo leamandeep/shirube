@@ -4,12 +4,12 @@ version = "0.1.0"
 edition = "2021"
 description = "Graph-routed memory: SQLite index over JSONL knowledge graph"
 license = "MIT"
-repository = "https://github.com/thaamandeep/shirube"
-homepage = "https://github.com/thaamandeep/shirube"
+repository = "https://github.com/leamandeep/shirube"
+homepage = "https://github.com/leamandeep/shirube"
 readme = "README.md"
 keywords = ["knowledge-graph", "sqlite", "rag", "agent-memory", "cli"]
 categories = ["command-line-utilities", "database_interfaces"]
-exclude = [".github/", "DESIGN.md", "COMPARISON.md", "TOKEN_COMPARISON.md"]
+exclude = [".github/"]
 
 [[bin]]
 name = "shirube"
