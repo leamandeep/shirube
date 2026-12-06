@@ -33,9 +33,10 @@ jobs:
           - os: windows-latest
             target: x86_64-pc-windows-msvc
             name: shirube-windows-x86_64
-          - os: windows-latest
-            target: aarch64-pc-windows-msvc
-            name: shirube-windows-arm64
+          # aarch64-pc-windows-msvc is intentionally absent: graphqlite 1.0.0
+          # ships no windows-aarch64 extension binary, and src/platform.rs has no
+          # cfg for that triple, so EXTENSION_BYTES is undefined and the crate
+          # fails to compile (E0425). Re-add once upstream ships the .dll.
 
     runs-on: ${{ matrix.os }}
 
@@ -67,27 +68,27 @@ jobs:
       - name: Package (unix)
         if: runner.os != 'Windows'
         run: |
-          mkdir dist
-          cp target/${{ matrix.target }}/release/shirube dist/
-          cp README.md LICENSE dist/
-          tar czf ${{ matrix.name }}.tar.gz -C dist shirube README.md LICENSE
-          sha256sum ${{ matrix.name }}.tar.gz > ${{ matrix.name }}.tar.gz.sha256
+          mkdir -p dist/${{ matrix.name }}
+          cp target/${{ matrix.target }}/release/shirube dist/${{ matrix.name }}/
+          cp README.md LICENSE dist/${{ matrix.name }}/
+          tar czf dist/${{ matrix.name }}.tar.gz -C dist/${{ matrix.name }} shirube README.md LICENSE
+          (cd dist && sha256sum ${{ matrix.name }}.tar.gz > ${{ matrix.name }}.tar.gz.sha256)
 
       - name: Package (windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path dist | Out-Null
-          Copy-Item "target/${{ matrix.target }}/release/shirube.exe" dist/
-          Copy-Item README.md, LICENSE dist/
-          Compress-Archive -Path dist/shirube.exe, dist/README.md, dist/LICENSE -DestinationPath "${{ matrix.name }}.zip"
-          $h = (Get-FileHash "${{ matrix.name }}.zip" -Algorithm SHA256).Hash.ToLower()
-          "$h  ${{ matrix.name }}.zip" | Out-File -Encoding ascii "${{ matrix.name }}.zip.sha256"
+          New-Item -ItemType Directory -Force -Path "dist/${{ matrix.name }}" | Out-Null
+          Copy-Item "target/${{ matrix.target }}/release/shirube.exe" "dist/${{ matrix.name }}/"
+          Copy-Item README.md, LICENSE "dist/${{ matrix.name }}/"
+          Compress-Archive -Path "dist/${{ matrix.name }}/shirube.exe", "dist/${{ matrix.name }}/README.md", "dist/${{ matrix.name }}/LICENSE" -DestinationPath "dist/${{ matrix.name }}.zip"
+          $h = (Get-FileHash "dist/${{ matrix.name }}.zip" -Algorithm SHA256).Hash.ToLower()
+          "$h  ${{ matrix.name }}.zip" | Out-File -Encoding ascii "dist/${{ matrix.name }}.zip.sha256"
 
       - name: Smoke test
         if: runner.os != 'Windows'
         run: |
-          SHIRUBE="$PWD/dist/shirube"
+          SHIRUBE="$PWD/dist/${{ matrix.name }}/shirube"
           "$SHIRUBE" --version
           WORK="$(mktemp -d)"
           cd "$WORK"
@@ -102,9 +103,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.name }}
-          path: |
-            ${{ matrix.name }}.tar.gz
-            ${{ matrix.name }}.tar.gz.sha256
+          path: dist/${{ matrix.name }}.tar.gz*
           if-no-files-found: error
 
       - name: Upload artifact (zip)
@@ -112,9 +111,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.name }}
-          path: |
-            ${{ matrix.name }}.zip
-            ${{ matrix.name }}.zip.sha256
+          path: dist/${{ matrix.name }}.zip*
           if-no-files-found: error
 
   publish:
