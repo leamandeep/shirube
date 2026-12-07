@@ -1,5 +1,6 @@
 mod db;
 mod commands;
+mod paths;
 mod viz;
 
 use clap::{Parser, Subcommand};
@@ -9,7 +10,7 @@ use std::path::PathBuf;
 #[command(name = "shirube", version, about = "Graph-routed memory: SQLite index over JSONL knowledge graph")]
 struct Cli {
     /// Path to the SQLite database file
-    #[arg(long, global = true, default_value = "graph/shirube.db")]
+    #[arg(long, global = true, default_value = paths::DB)]
     db: PathBuf,
 
     #[command(subcommand)]
@@ -22,11 +23,11 @@ enum Command {
     Init,
     /// Rebuild the SQLite index from nodes.jsonl / edges.jsonl
     Import {
-        /// Nodes file (JSONL). Default: graph/nodes.jsonl
-        #[arg(long, default_value = "graph/nodes.jsonl")]
+        /// Nodes file (JSONL)
+        #[arg(long, default_value = paths::NODES)]
         nodes: PathBuf,
-        /// Edges file (JSONL). Default: graph/edges.jsonl
-        #[arg(long, default_value = "graph/edges.jsonl")]
+        /// Edges file (JSONL)
+        #[arg(long, default_value = paths::EDGES)]
         edges: PathBuf,
         /// Skip auto-regenerating the HTML visualizer after import
         #[arg(long)]
@@ -72,7 +73,7 @@ enum Command {
     },
     /// Export all nodes as JSONL (canonical store backup)
     Export {
-        #[arg(long, default_value = "graph/nodes.export.jsonl")]
+        #[arg(long, default_value = paths::EXPORT)]
         out: PathBuf,
     },
     /// God nodes: PageRank ranking over the graph store
@@ -93,7 +94,7 @@ enum Command {
     },
     /// Generate a self-contained interactive HTML graph visualizer
     Viz {
-        #[arg(short, long, default_value = "graph/viz.html")]
+        #[arg(short, long, default_value = paths::VIZ)]
         out: PathBuf,
         /// Title shown in the page header
         #[arg(short, long)]

@@ -1,15 +1,16 @@
 # Command reference and protocols
 
-Global flag: `--db PATH` (default `graph/shirube.db`). Every command is LIMIT-capped
-and projected, so output stays small by construction.
+Global flag: `--db PATH` (default `.shirube/graph/shirube.db`). Every command is LIMIT-capped
+and projected, so output stays small by construction. All generated paths default to somewhere
+under `.shirube/` at the project root.
 
 ## Setup
 
 | Command | Notes |
 |---|---|
-| `shirube init` | Creates `graph/nodes.jsonl`, `graph/edges.jsonl`, `index/ROOT.md`, and the DB. Never overwrites existing files. |
+| `shirube init` | Creates `.shirube/graph/nodes.jsonl`, `.shirube/graph/edges.jsonl`, `.shirube/index/ROOT.md`, an empty `.shirube/notes/`, and a `.shirube/.gitignore` for the derived files — plus the DB. Never overwrites existing files. |
 | `shirube import [--nodes F] [--edges F] [--no-viz] [--viz-out F]` | **Rebuilds** the index from JSONL (deletes then reinserts). JSONL is canonical. Also mirrors into the graphqlite graph store and regenerates `viz.html` next to the DB unless `--no-viz`. |
-| `shirube export [--out F]` | Dump nodes to JSONL (default `graph/nodes.export.jsonl`). Backup / round-trip only — do not edit the export as your source of truth. |
+| `shirube export [--out F]` | Dump nodes to JSONL (default `.shirube/graph/nodes.export.jsonl`). Backup / round-trip only — do not edit the export as your source of truth. |
 
 ## Retrieval
 

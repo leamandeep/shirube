@@ -1,6 +1,6 @@
 [package]
 name = "shirube"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 description = "Graph-routed memory: SQLite index over JSONL knowledge graph"
 license = "MIT"

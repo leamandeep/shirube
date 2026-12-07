@@ -101,7 +101,7 @@ jobs:
           WORK="$(mktemp -d)"
           cd "$WORK"
           "$SHIRUBE" init
-          printf '%s\n' '{"id":"concept:demo","type":"concept","name":"demo","summary":"Smoke test node.","status":"current"}' >> graph/nodes.jsonl
+          printf '%s\n' '{"id":"concept:demo","type":"concept","name":"demo","summary":"Smoke test node.","status":"current"}' >> .shirube/graph/nodes.jsonl
           "$SHIRUBE" import --no-viz
           "$SHIRUBE" search demo --limit 3
           "$SHIRUBE" audit
@@ -116,7 +116,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path $work | Out-Null
           Set-Location $work
           & $shirube init
-          '{"id":"concept:demo","type":"concept","name":"demo","summary":"Smoke test node.","status":"current"}' | Out-File -Encoding ascii graph/nodes.jsonl
+          '{"id":"concept:demo","type":"concept","name":"demo","summary":"Smoke test node.","status":"current"}' | Out-File -Encoding ascii .shirube/graph/nodes.jsonl
           & $shirube import --no-viz
           & $shirube search demo --limit 3
           & $shirube audit

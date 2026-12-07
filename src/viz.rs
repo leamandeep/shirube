@@ -158,36 +158,58 @@ const HTML_TEMPLATE: &str = r##"<!DOCTYPE html>
     --font-sans:"Archivo",ui-sans-serif,system-ui,sans-serif;
     --font-mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
   }
-  /* Graph color tokens, derived from daisyUI theme tokens (DESIGN.md §3.1). */
+  /* Graph color tokens (DESIGN.md §3.1). Node shapes carry the same information,
+     so colour never has to work alone (§1.5). */
   [data-theme="wireframe"]{
     --g-fn: var(--color-info);
     --g-file: var(--color-warning);
     --g-concept: var(--color-success);
+    --g-class: oklch(55% .17 295);
+    --g-decision: oklch(58% .18 350);
+    --g-document: color-mix(in oklch, var(--color-base-content) 55%, transparent);
+    --g-project: var(--color-base-content);
+    --g-module: oklch(58% .16 52);
+    --g-dataset: oklch(58% .12 205);
+    --g-milestone: oklch(56% .14 122);
     --g-calls: var(--color-info);
     --g-uses: color-mix(in oklch, var(--color-base-content) 70%, transparent);
     --g-consumes: var(--color-warning);
+    --g-produces: oklch(60% .12 190);
     --g-implements: var(--color-success);
+    --g-depends: color-mix(in oklch, var(--color-base-content) 55%, transparent);
+    --g-related: color-mix(in oklch, var(--color-base-content) 30%, transparent);
     --g-documents: color-mix(in oklch, var(--color-base-content) 42%, transparent);
     --g-contains: color-mix(in oklch, var(--color-base-content) 16%, transparent);
     --g-grid: color-mix(in oklch, var(--color-base-content) 9%, transparent);
     --g-x1: var(--color-error);
     --g-x2: var(--color-warning);
+    --g-orbit: color-mix(in oklch, var(--color-base-content) 20%, transparent);
   }
   [data-theme="black"]{
     --g-fn: color-mix(in oklch, var(--color-info) 68%, white);
     --g-file: var(--color-warning);
     --g-concept: color-mix(in oklch, var(--color-success) 82%, white);
+    --g-class: oklch(76% .14 295);
+    --g-decision: oklch(76% .15 350);
+    --g-document: color-mix(in oklch, var(--color-base-content) 60%, transparent);
+    --g-project: var(--color-base-content);
+    --g-module: oklch(78% .14 52);
+    --g-dataset: oklch(78% .11 205);
+    --g-milestone: oklch(80% .13 122);
     --g-calls: color-mix(in oklch, var(--color-info) 68%, white);
     --g-uses: color-mix(in oklch, var(--color-base-content) 72%, transparent);
-    /* Known-issue fix (DESIGN.md §3.1): in black, warning is bright yellow and
-       would collide with file nodes, so consumes uses error instead. */
+    /* warning is bright yellow on black, so consumes moves to error (§3.1). */
     --g-consumes: var(--color-error);
+    --g-produces: oklch(78% .11 190);
     --g-implements: color-mix(in oklch, var(--color-success) 82%, white);
+    --g-depends: color-mix(in oklch, var(--color-base-content) 58%, transparent);
+    --g-related: color-mix(in oklch, var(--color-base-content) 32%, transparent);
     --g-documents: color-mix(in oklch, var(--color-base-content) 40%, transparent);
     --g-contains: color-mix(in oklch, var(--color-base-content) 18%, transparent);
     --g-grid: color-mix(in oklch, var(--color-base-content) 8%, transparent);
     --g-x1: var(--color-error);
     --g-x2: var(--color-warning);
+    --g-orbit: color-mix(in oklch, var(--color-base-content) 26%, transparent);
   }
   html,body{height:100%;margin:0}
   body{font-family:var(--font-sans);overflow:hidden}
@@ -203,9 +225,9 @@ const HTML_TEMPLATE: &str = r##"<!DOCTYPE html>
   /* Label halo so text stays readable over edges (§4). */
   .nlabel{paint-order:stroke;stroke:var(--color-base-100);stroke-width:4px;stroke-linejoin:round}
   .elabel-halo{paint-order:stroke;stroke:var(--color-base-100);stroke-width:4px;stroke-linejoin:round}
-  /* Function labels hidden below zoom 1.15 unless hot/sel/hit (§7). */
-  .small-labels .lbl-function{display:none}
-  .small-labels .lbl-function.hot,.small-labels .lbl-function.sel,.small-labels .lbl-function.hit{display:block}
+  /* Function and unstyled-type labels stay hidden below zoom 1.15 (§7). */
+  .small-labels .lbl-dense{display:none}
+  .small-labels .lbl-dense.hot,.small-labels .lbl-dense.sel,.small-labels .lbl-dense.hit{display:block}
   /* Edge relation labels hidden until highlighted (§5). */
   .elabel{display:none}
   .elabel.show{display:block}
@@ -214,7 +236,13 @@ const HTML_TEMPLATE: &str = r##"<!DOCTYPE html>
   #drawer.open{transform:translateX(0)}
   .node{cursor:pointer}
   svg{display:block}
-  .typebtn .swatch{width:10px;height:10px;border-radius:3px;display:inline-block}
+  .glyph{display:inline-block;vertical-align:-2px;flex:none}
+  /* Orbit guides and cluster wedges (§6.5). */
+  #orbit circle{fill:none;stroke:var(--g-orbit);stroke-width:1px;stroke-dasharray:3 6}
+  #orbit line{stroke:var(--g-orbit);stroke-width:1px}
+  .wedge{fill:var(--color-base-content);stroke:none;fill-opacity:0;transition:fill-opacity .2s}
+  #orbit .ray{stroke:var(--g-grid);stroke-width:1px}
+  @media (prefers-reduced-motion:reduce){.wedge{transition:none}}
 </style>
 </head>
 <body class="bg-base-100 text-base-content">
@@ -232,7 +260,18 @@ const HTML_TEMPLATE: &str = r##"<!DOCTYPE html>
              class="input input-sm w-72 pr-9">
       <kbd class="kbd kbd-xs absolute right-2 top-1/2 -translate-y-1/2 opacity-60">/</kbd>
     </div>
-    <div id="typeFilter" class="join shrink-0"></div>
+    <div id="typeFilter" class="join shrink-0 max-xl:hidden"></div>
+    <div id="typeDropdown" class="dropdown dropdown-end shrink-0 hidden xl:flex">
+      <label id="typeDropTrigger" class="btn btn-sm" tabindex="0" role="button">
+        <span id="typeDropLabel">Types</span>
+        <svg class="h-3 w-3 opacity-60" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M5.5 7.5 10 12l4.5-4.5z"/></svg>
+      </label>
+      <ul id="typeDropList" tabindex="0" class="dropdown-content menu bg-base-100 border border-base-300 rounded-box w-56 p-1 shadow-lg z-30"></ul>
+    </div>
+    <div id="layoutMode" class="join shrink-0" role="group" aria-label="Layout mode">
+      <button class="btn btn-sm join-item" data-mode="orbit" title="Containment rings: the container at the centre, what it contains on the orbit, each group's members around it">Orbit</button>
+      <button class="btn btn-sm join-item" data-mode="free" title="Free-floating force layout">Free</button>
+    </div>
     <button id="fitBtn" class="btn btn-sm shrink-0">Fit</button>
     <label class="swap swap-rotate shrink-0" title="Toggle theme">
       <input type="checkbox" id="themeToggle">
@@ -266,7 +305,9 @@ const DATA = __GRAPH_DATA__;
 /* ---------- helpers ---------- */
 const esc = s => String(s==null?'':s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
-/* ---------- theme (§3) ---------- */
+/* ---------- theme (§3) ----------
+   A snapshot link can pin the look it was taken in: ?theme=black|wireframe. */
+const params = new URLSearchParams(location.search);
 const themeToggle = document.getElementById('themeToggle');
 function applyTheme(t){
   document.documentElement.setAttribute('data-theme', t);
@@ -274,42 +315,131 @@ function applyTheme(t){
   themeToggle.checked = (t === 'black');
 }
 applyTheme((function(){
+  const q = params.get('theme');
+  if (q === 'black' || q === 'wireframe') return q;
   try { const s = localStorage.getItem('shirube-theme'); if (s) return s; } catch(e){}
   return matchMedia('(prefers-color-scheme: dark)').matches ? 'black' : 'wireframe';
 })());
 themeToggle.addEventListener('change', () => applyTheme(themeToggle.checked ? 'black' : 'wireframe'));
 
-/* ---------- color maps (§10) ---------- */
-const TYPE_COLOR = { function:'--g-fn', file:'--g-file', concept:'--g-concept' };
-const REL_COLOR  = { calls:'--g-calls', uses:'--g-uses', consumes:'--g-consumes',
-                     implements:'--g-implements', documents:'--g-documents', contains:'--g-contains' };
-const typeColor = t => 'var(' + (TYPE_COLOR[t] || '--g-x1') + ')';
-const relColor  = r => 'var(' + (REL_COLOR[r]  || '--g-x2') + ')';
+/* ---------- relation styling (§5, §10) ---------- */
+const REL_COLOR = { calls:'--g-calls', uses:'--g-uses', depends_on:'--g-depends',
+                    consumes:'--g-consumes', produces:'--g-produces',
+                    implements:'--g-implements', derived_from:'--g-uses',
+                    decided_because:'--g-decision', documents:'--g-documents',
+                    related_to:'--g-related', contains:'--g-contains' };
+const DASH      = { derived_from:'6 3', decided_because:'5 4', documents:'5 4',
+                    related_to:'1 4', contains:'2 3' };
+const NO_ARROW  = new Set(['related_to', 'contains']);
 const CONTAINS  = new Set(['contains']);
+const relColor  = r => 'var(' + (REL_COLOR[r] || '--g-x2') + ')';
+const relDash   = r => DASH[r] || null;
+const relWidth  = r => (r === 'related_to' || CONTAINS.has(r)) ? 1.2 : 1.5;
+
+/* ---------- node encodings: shape and hue (§4, §10) ----------
+   Each known type has its own shape or hue, so no two share both. A type outside
+   the palette is a circle in a fallback hue with a dashed outline, labelled like a
+   function — the dash reads as "this type is not styled yet". */
+const TYPE_COLOR = { project:'--g-project', file:'--g-file', module:'--g-module', class:'--g-class',
+                     function:'--g-fn', concept:'--g-concept', decision:'--g-decision',
+                     document:'--g-document', dataset:'--g-dataset', milestone:'--g-milestone' };
+const R = { project:16, file:12, module:13, concept:11, class:9, decision:10, document:10,
+            dataset:10, milestone:10 };
+const FALLBACK_TOKENS = ['--g-x1', '--g-x2'];
+const typeToken = new Map(Object.entries(TYPE_COLOR));
+const isMono = n => n.type==='function' || n.type==='class';
+/* A hub with no entry of its own behaves like a file (§6.1), so it keeps its name.
+   Everything else outside the palette, plus every function, waits for zoom (§7). */
+const isDense = n => n.type==='function' || (!TYPE_COLOR[n.type] && !isHub(n));
+
+/* One path for the canvas, the legend, the chips and the drawer (§4). */
+function shapeD(type, r){
+  switch (type){
+    case 'concept':  return `M0 ${-r}L${r} 0L0 ${r}L${-r} 0Z`;
+    case 'class':    { const s = r*.85; return `M${-s} ${-s}H${s}V${s}H${-s}Z`; }
+    case 'decision': return d3.range(6).map(i => { const a = Math.PI/3*i;
+                        return (i?'L':'M') + r*Math.cos(a) + ' ' + r*Math.sin(a); }).join('') + 'Z';
+    case 'document': { const w = r*.75, h = r, f = r*.4;
+                        return `M${-w} ${-h}H${w-f}L${w} ${-h+f}V${h}H${-w}Z`; }
+    case 'module':   return `M0 ${-r}L${r*.9} ${r*.72}L${-r*.9} ${r*.72}Z`;
+    case 'dataset':  return d3.range(5).map(i => { const a = Math.PI*2/5*i - Math.PI/2;
+                        return (i?'L':'M') + r*Math.cos(a) + ' ' + r*Math.sin(a); }).join('') + 'Z';
+    case 'milestone': return d3.range(8).map(i => { const a = Math.PI/4*i - Math.PI/2, rr = i%2 ? r*.42 : r;
+                        return (i?'L':'M') + rr*Math.cos(a) + ' ' + rr*Math.sin(a); }).join('') + 'Z';
+    default:         return `M${-r} 0A${r} ${r} 0 1 0 ${r} 0A${r} ${r} 0 1 0 ${-r} 0`;
+  }
+}
+
+/* Label typography and offset, per type (§4). */
+const LABEL = {
+  project:  { font:'var(--font-sans)', weight:750, size:'15px',   dy:36        },
+  file:     { font:'var(--font-sans)', weight:650, size:'13.5px', dy:30        },
+  class:    { font:'var(--font-mono)', weight:600, size:'12.5px', dy:n => n.r+16 },
+  concept:  { font:'var(--font-sans)', weight:650, size:'13px',   dy:28        },
+  decision: { font:'var(--font-sans)', weight:650, size:'13px',   dy:n => n.r+16 },
+  document: { font:'var(--font-sans)', weight:650, size:'13px',   dy:n => n.r+16 },
+  module:   { font:'var(--font-sans)', weight:650, size:'13.5px', dy:n => n.r+18 },
+  dataset:  { font:'var(--font-mono)', weight:600, size:'12.5px', dy:n => n.r+16 },
+  milestone:{ font:'var(--font-sans)', weight:650, size:'13px',   dy:n => n.r+16 },
+};
+const LABEL_DEFAULT = { font:'var(--font-mono)', weight:400, size:'12.5px', dy:n => n.r+15 };
+const labelStyle = n => LABEL[n.type] || (isHub(n) ? LABEL.file : LABEL_DEFAULT);   // hubs read as files (§6.1)
+
+/* Shape icon at the size a list or chip needs; the canvas uses the same `shapeD`. */
+function typeIcon(type, size){
+  const r = size*0.42, styled = !!TYPE_COLOR[type];
+  const stroke = styled ? ' stroke="var(--color-base-100)" stroke-width="1.4"' : '';
+  return '<svg class="glyph" width="'+size+'" height="'+size+'" viewBox="'+(-size/2)+' '+(-size/2)+' '+size+' '+size+'">'
+       + '<path d="'+shapeD(type, r)+'" fill="'+typeColor(type)+'"'+stroke+' stroke-linejoin="round"/></svg>';
+}
 
 /* ---------- data model ---------- */
-const nodes = DATA.nodes.map(n => ({ ...n, degree:0, children:[], parent:null }));
+const nodes = DATA.nodes.map(n => ({ ...n, degree:0, children:[], parent:null, alsoIn:[] }));
 const byId  = new Map(nodes.map(n => [n.id, n]));
+/* used_by is uses seen from the other side: flip it, then keep one edge per
+   source, target and relation. Counts and the legend use the result (§5.1). */
+const seenEdge = new Set();
 const edges = [];
 for (const e of DATA.edges){
-  const s = byId.get(e.source), t = byId.get(e.target);
-  if (!s || !t) continue;                       // drop missing endpoints (§10)
-  edges.push({ relation:e.relation, provenance:e.provenance, source:s, target:t });
+  let s = byId.get(e.source), t = byId.get(e.target), relation = e.relation;
+  if (!s || !t) continue;                        // drop missing endpoints (§10)
+  if (relation === 'used_by'){ const x = s; s = t; t = x; relation = 'uses'; }
+  const key = s.id + '|' + t.id + '|' + relation;
+  if (seenEdge.has(key)) continue;
+  seenEdge.add(key);
+  edges.push({ relation, provenance:e.provenance, source:s, target:t });
 }
 for (const e of edges) if (!CONTAINS.has(e.relation)){ e.source.degree++; e.target.degree++; }
-for (const e of edges) if (CONTAINS.has(e.relation)){ e.source.children.push(e.target); e.target.parent = e.source; }
-function groupOf(n){ let c=n; while(c.parent) c=c.parent; return c; }
-for (const n of nodes) n.group = groupOf(n);
-function radiusOf(n){
-  if (n.type==='file') return 12;
-  if (n.type==='concept') return 11;
-  return 6 + Math.min(n.degree,4)*0.8;
+/* Only the first contains edge makes a parent, so a re-export file cannot steal a
+   class from the file that defines it. Later ones stay drawn, and show as
+   "Also contained by" in the drawer (§6.1). */
+for (const e of edges){
+  if (!CONTAINS.has(e.relation)) continue;
+  if (!e.target.parent){ e.source.children.push(e.target); e.target.parent = e.source; }
+  else if (e.source !== e.target.parent && !e.target.alsoIn.includes(e.source)) e.target.alsoIn.push(e.source);
 }
+/* A group is the highest ancestor below a project, so each file stays its own
+   cluster (§6.1). */
+function groupOf(n){ let c = n; while (c.parent && c.parent.type !== 'project') c = c.parent; return c; }
+for (const n of nodes) n.group = groupOf(n);
+/* A hub contains something, or is a file or a project (§6.1). */
+const isHub = n => n.children.length > 0 || n.type === 'file' || n.type === 'project';
+const radiusOf = n => (isHub(n) && !R[n.type]) ? 12
+                     : (R[n.type] ?? 6 + Math.min(n.degree, 4) * 0.8);
 for (const n of nodes) n.r = radiusOf(n);
 
 const relations = [...new Set(edges.map(e => e.relation))];
 const typesPresent = [...new Set(nodes.map(n => n.type))].sort();
-const containLinks = edges.filter(e => CONTAINS.has(e.relation));
+/* Types outside the palette take the next fallback hue, in a stable order (§10). */
+for (const [i,t] of typesPresent.filter(t => !typeToken.has(t)).entries())
+  typeToken.set(t, FALLBACK_TOKENS[i % FALLBACK_TOKENS.length]);
+const typeColor = t => 'var(' + typeToken.get(t) + ')';
+/* Legend and filter order: the known types first, then anything else A–Z (§9.2). */
+const TYPE_ORDER = ['project','module','file','class','function','concept','decision','document','dataset','milestone'];
+const typesListed = [...TYPE_ORDER.filter(t => typesPresent.includes(t)),
+                     ...typesPresent.filter(t => !TYPE_ORDER.includes(t))];
+const relationsListed = [...relations.filter(r => !CONTAINS.has(r)), ...relations.filter(r => CONTAINS.has(r))];
+const containLinks = edges.filter(e => CONTAINS.has(e.relation) && e.target.parent === e.source);  // layout only (§6.1)
 const relLinks     = edges.filter(e => !CONTAINS.has(e.relation));
 
 /* ---------- rank layering over group graph, excl. contains (§6.1) ---------- */
@@ -340,34 +470,201 @@ const rankIndex = new Map(rankValues.map((v,i)=>[v,i]));
 /* ---------- seeded start positions (§6.2) ---------- */
 const rnd = d3.randomLcg(42);
 for (const n of nodes){
+  if (n.type === 'project'){ n.x = 0; n.y = 0; continue; }        // projects start at the centre
   n.x = (rankIndex.get(rank.get(n.group)) || 0) * 260 + (rnd()-.5)*120;
   n.y = (rnd()-.5)*360;
 }
 
-/* ---------- force simulation (§6.3) ---------- */
+/* ---------- force simulation (§6.3) — the free layout ---------- */
+const collideRadius = n => n.type==='function' ? Math.max(24, n.name.length*4.3)
+                         : n.type==='class'     ? Math.max(30, n.name.length*4.6)
+                         : Math.max(42, n.name.length*5);
+const chargeStrength = n => n.type==='project' ? -1600
+                        : (isHub(n) || n.type==='concept') ? -1100
+                        : (n.type==='class' || n.type==='decision' || n.type==='document') ? -600
+                        : -220;
+const fromProject = e => e.source.type === 'project';
 const sim = d3.forceSimulation(nodes)
   .randomSource(rnd)
   .alphaDecay(0.02)
-  .force('contain', d3.forceLink(containLinks).distance(e => 70 + Math.min(e.source.children.length,12)*7).strength(0.9))
+  .force('contain', d3.forceLink(containLinks)
+    .distance(e => fromProject(e) ? 260 : 70 + Math.min(e.source.children.length,12)*7)
+    .strength(e => fromProject(e) ? 0.3 : 0.9))                 // weak project spokes let files spread
   .force('rel', d3.forceLink(relLinks).distance(190).strength(0.025))
-  .force('charge', d3.forceManyBody().distanceMax(520).strength(n => (n.type==='file'||n.type==='concept') ? -1100 : -220))
-  .force('collide', d3.forceCollide().radius(n => n.type==='function' ? Math.max(24, n.name.length*4.3) : Math.max(42, n.name.length*5)).strength(1).iterations(2))
+  .force('charge', d3.forceManyBody().distanceMax(520).strength(chargeStrength))
+  .force('collide', d3.forceCollide().radius(collideRadius).strength(1).iterations(2))
   .force('x', d3.forceX(0).strength(0.025))
   .force('y', d3.forceY(0).strength(0.04));
 sim.stop();
 if (nodes.length) sim.tick(900);              // settle before first draw
+for (const n of nodes){ n.freeX = n.x; n.freeY = n.y; }   // cached, so free mode is identical on every load
+
+/* ---------- orbit layout (§6.5) — the default view ----------
+   Containment decides the rings: the project sits at the centre, everything one
+   level out sits on the orbit around it, and each group's children orbit their
+   parent. Cluster order comes from a seriation over the group graph, so linked
+   clusters land side by side. No randomness: the view is the same on every load. */
+const coreNodes = nodes.filter(n => n.type === 'project' && !n.parent);
+const core = coreNodes.length === 1 ? coreNodes[0] : null;
+const ringNodes = [...new Set(core ? [...core.children, ...groups] : groups)].filter(n => n !== core);
+for (const n of nodes) n.children.sort((a,b) => (a.name||a.id).localeCompare(b.name||b.id));
+
+const weightMemo = new Map();
+function weightOf(n){
+  if (weightMemo.has(n)) return weightMemo.get(n);
+  weightMemo.set(n, 1);                                  // placeholder, breaks cycles
+  let w = 0;
+  for (const c of n.children) w += weightOf(c);
+  w = Math.max(1, w);
+  weightMemo.set(n, w);
+  return w;
+}
+/* Clusters take a share of the ring in proportion to what they need (below). */
+
+const clusterAffinity = new Map(ringNodes.map(r => [r, new Map()]));
+for (const e of relLinks){
+  const a = e.source.group, b = e.target.group;
+  if (a === b || !clusterAffinity.has(a) || !clusterAffinity.has(b)) continue;
+  clusterAffinity.get(a).set(b, (clusterAffinity.get(a).get(b)||0) + 1);
+  clusterAffinity.get(b).set(a, (clusterAffinity.get(b).get(a)||0) + 1);
+}
+const ordered = [];
+{
+  const rest = new Set(ringNodes);
+  let seed = null, seedW = -1;
+  for (const r of rest){ const w = weightOf(r); if (w > seedW){ seed = r; seedW = w; } }
+  if (seed){ ordered.push(seed); rest.delete(seed); }
+  while (rest.size){
+    let best = null, bestScore = -1, bestW = -1;
+    for (const c of rest){
+      let s = 0;
+      for (const p of ordered) s += (clusterAffinity.get(c).get(p) || 0);
+      const w = weightOf(c);
+      if (s > bestScore || (s === bestScore && w > bestW)){ best = c; bestScore = s; bestW = w; }
+    }
+    if (!best) break;
+    ordered.push(best); rest.delete(best);
+  }
+}
+const PAD_ANGLE = 0.05;                                   // slack between neighbouring clusters
+const clusters = ordered.map(node => ({ node, mid:0, a0:0, a1:0, span:0, orbitR:110, wedge:null }));
+const clusterOf = new Map();                              // node -> its cluster (for wedge highlighting)
+let ORBIT_R = 320;
+
+function sectorPath(a0, a1, r0, r1){
+  const pt = (r,a) => (r*Math.cos(a)).toFixed(2)+','+(r*Math.sin(a)).toFixed(2);
+  const big = (a1-a0) > Math.PI ? 1 : 0;
+  return 'M'+pt(r0,a0)+'L'+pt(r1,a0)+'A'+r1+','+r1+' 0 '+big+' 1 '+pt(r1,a1)
+       + 'L'+pt(r0,a1)+'A'+r0+','+r0+' 0 '+big+' 0 '+pt(r0,a0)+'Z';
+}
+/* A member orbit is wide enough to sit around its parent, not in a thin fan. */
+const orbitRadiusFor = count => Math.max(84, Math.min(170, 48 + 13*Math.min(count,10)));
+/* How much of the ring a cluster needs: its label, or the disc its members orbit in. */
+function clusterAngleNeed(c, R){
+  const label = (50 + (c.node.name||'').length*9) / R;
+  const kids = c.node.children.length;
+  const disc = kids ? 2*Math.asin(Math.min(0.42, (orbitRadiusFor(kids) + 34) / R)) : 0;
+  return Math.max(label, disc, 0.07);
+}
+
+function orbitChildren(n, outAngle, wedge, depth, cluster){
+  const kids = n.children;
+  if (!kids.length) return;
+  const baseR = orbitRadiusFor(kids.length) * (depth ? 0.85 : 1);
+  const bands = Math.min(3, Math.ceil(kids.length/9));
+  for (let b=0;b<bands;b++){
+    const chunk = kids.slice(Math.floor(kids.length*b/bands), Math.floor(kids.length*(b+1)/bands));
+    if (!chunk.length) continue;
+    const rr = baseR * (1 + b*0.62);
+    const span = Math.min(Math.PI*1.9, Math.max(Math.PI*0.7, wedge*1.1) + (chunk.length-1)*0.14);
+    chunk.forEach((k,j) => {
+      const t = outAngle - span/2 + span*(j+0.5)/chunk.length;
+      k.ox = n.ox + Math.cos(t)*rr;
+      k.oy = n.oy + Math.sin(t)*rr;
+      if (cluster) clusterOf.set(k, cluster);
+      orbitChildren(k, t, span/chunk.length, depth+1, cluster);
+    });
+  }
+}
+
+function computeOrbit(){
+  const gap = clusters.length > 1 ? PAD_ANGLE : 0;
+  const usable = 2*Math.PI - gap*clusters.length;
+  for (let i=0;i<6;i++){                                  // grow the ring until every cluster fits
+    const need = clusters.reduce((s,c) => s + clusterAngleNeed(c, ORBIT_R), 0);
+    if (need <= usable) break;
+    ORBIT_R *= need/usable;
+  }
+  for (let i=0;i<12;i++){                                 // and pull it in when the graph is sparse
+    if (ORBIT_R <= 210) break;
+    const need = clusters.reduce((s,c) => s + clusterAngleNeed(c, ORBIT_R), 0) + gap*clusters.length;
+    if (need > usable*0.7) break;
+    ORBIT_R = Math.max(210, ORBIT_R * need/(usable*0.7));
+  }
+  ORBIT_R = Math.max(ORBIT_R, 200);
+  const needs = clusters.map(c => clusterAngleNeed(c, ORBIT_R));
+  const total = needs.reduce((x,y) => x+y, 0) || 1;
+  let a = -Math.PI/2;                                     // the first cluster opens at the top
+  clusters.forEach((c,i) => {
+    c.span = Math.max(0.14, usable * needs[i]/total);
+    c.a0 = a + gap/2; c.a1 = a + c.span - gap/2; c.mid = (c.a0 + c.a1)/2;
+    a += c.span + gap;
+  });
+  for (const c of clusters){
+    c.node.ox = Math.cos(c.mid)*ORBIT_R;
+    c.node.oy = Math.sin(c.mid)*ORBIT_R;
+    c.orbitR = orbitRadiusFor(c.node.children.length);
+    c.wedge = sectorPath(c.a0, c.a1, core ? core.r + 20 : ORBIT_R*0.52, ORBIT_R + c.orbitR + 26);
+    clusterOf.set(c.node, c);
+    orbitChildren(c.node, c.mid, c.span, 0, c);
+  }
+}
+
+/* Ring rotation: dragging spins the orbit instead of displacing one node, so a
+   cluster always stays intact. */
+let ringRotation = 0;
+function applyOrbit(){
+  const s = Math.sin(ringRotation), c = Math.cos(ringRotation);
+  for (const n of nodes){
+    if (n === core){ n.tx = 0; n.ty = 0; n.angle = 0; continue; }
+    if (n.ox == null){ n.ox = 0; n.oy = 0; }
+    n.tx = n.ox*c - n.oy*s;
+    n.ty = n.ox*s + n.oy*c;
+    n.angle = Math.atan2(n.oy, n.ox) + ringRotation;
+  }
+  if (orbitLayer) orbitLayer.attr('transform', 'rotate(' + (ringRotation*180/Math.PI).toFixed(3) + ')');
+}
 
 /* ---------- SVG scaffolding ---------- */
 const svg = d3.select('#graph');
 const svgEl = svg.node();
 const defs = svg.append('defs');
 const root = svg.append('g').attr('class','root');
+const orbitLayer = root.append('g').attr('id','orbit');
 const edgeLayer = root.append('g');
 const nodeLayer = root.append('g');
 
+/* Orbit guides and cluster wedges (§6.5). Drawn in unrotated coordinates; the
+   whole layer spins when the orbit is dragged. */
+computeOrbit();
+applyOrbit();
+const ringGuide = orbitLayer.append('circle').attr('r', ORBIT_R);
+if (core) orbitLayer.append('circle').attr('r', core.r + 20);
+if (clusters.length > 1){                                  // small ticks mark the cluster boundaries
+  for (const c of clusters){
+    const t = c.a0 - PAD_ANGLE/2, ct = Math.cos(t), st = Math.sin(t);
+    orbitLayer.append('line').attr('class','ray')
+      .attr('x1', ct*(ORBIT_R-22)).attr('y1', st*(ORBIT_R-22))
+      .attr('x2', ct*(ORBIT_R+22)).attr('y2', st*(ORBIT_R+22));
+  }
+}
+const wedgeSel = orbitLayer.selectAll('path.wedge').data(clusters).join('path')
+  .attr('class','wedge')
+  .attr('d', c => c.wedge);
+
 function markerId(rel){ return 'arrow-' + rel.replace(/[^a-zA-Z0-9_-]/g,'_'); }
 for (const rel of relations){
-  if (CONTAINS.has(rel)) continue;            // contains spokes have no arrow (§5)
+  if (NO_ARROW.has(rel)) continue;            // contains and related_to have no arrow (§5)
   defs.append('marker')
     .attr('id', markerId(rel))
     .attr('viewBox','0 0 10 10')
@@ -379,21 +676,15 @@ for (const rel of relations){
     .style('fill', relColor(rel));
 }
 
-function dashFor(rel){
-  if (rel === 'documents') return '5 4';
-  if (CONTAINS.has(rel)) return '2 3';
-  return null;
-}
-
 /* ---------- edges ---------- */
 const edgeSel = edgeLayer.selectAll('path.edge').data(edges).join('path')
   .attr('class','edge anim')
   .attr('fill','none')
   .style('stroke', e => relColor(e.relation))
-  .style('stroke-width', e => CONTAINS.has(e.relation) ? 1.2 : 1.5)
+  .style('stroke-width', e => relWidth(e.relation))
   .style('stroke-opacity', 0.8)
-  .style('stroke-dasharray', e => dashFor(e.relation))
-  .attr('marker-end', e => CONTAINS.has(e.relation) ? null : 'url(#'+markerId(e.relation)+')');
+  .style('stroke-dasharray', e => relDash(e.relation))
+  .attr('marker-end', e => NO_ARROW.has(e.relation) ? null : 'url(#'+markerId(e.relation)+')');
 
 const edgeLabelSel = edgeLayer.selectAll('text.elabel').data(relLinks).join('text')
   .attr('class','elabel elabel-halo mono')
@@ -407,21 +698,20 @@ const nodeSel = nodeLayer.selectAll('g.node').data(nodes).join('g').attr('class'
 
 nodeSel.each(function(n){
   const g = d3.select(this);
-  if (n.type === 'concept'){
-    const s = 11.3;                            // 16px square rotated 45° (§4)
-    g.append('path').attr('class','anim')
-      .attr('d', 'M 0 '+(-s)+' L '+s+' 0 L 0 '+s+' L '+(-s)+' 0 Z')
-      .style('fill', typeColor(n.type))
-      .style('stroke','var(--color-base-100)').style('stroke-width','2px');
-  } else {
-    g.append('circle').attr('class','anim')
-      .attr('r', n.r)
-      .style('fill', typeColor(n.type))
-      .style('stroke','var(--color-base-100)')
-      .style('stroke-width', n.type==='file' ? '3px' : '2px');
-  }
+  const styled = !!TYPE_COLOR[n.type];
+  g.append('path').attr('class','glyph-shape anim')
+    .attr('d', shapeD(n.type, n.r))
+    .style('fill', typeColor(n.type))
+    .style('stroke','var(--color-base-100)')
+    .style('stroke-width', (n.type==='file'||n.type==='project') ? '3px' : '2px')
+    .style('stroke-linejoin','round');
+  if (!styled) g.select('.glyph-shape').style('stroke-dasharray','3 2');   // unstyled type (§10)
+  if (n.type === 'project')                                       // the core keeps an outer ring (§4)
+    g.append('circle').attr('r', n.r + 5).attr('fill','none')
+     .style('stroke', typeColor(n.type)).style('stroke-width','1.5px');
+  const ringR = n.type==='project' ? n.r + 10 : (n.type==='file' ? 18 : n.r + 5);
   g.append('circle').attr('class','ring anim')
-    .attr('r', n.type==='file' ? 18 : n.r + 5)
+    .attr('r', ringR)
     .attr('fill','none')
     .style('stroke','var(--color-base-content)').style('stroke-width','2px')
     .style('opacity', 0);
@@ -429,16 +719,16 @@ nodeSel.each(function(n){
 
 nodeSel.each(function(n){
   const g = d3.select(this);
-  const isFile = n.type==='file', isConcept = n.type==='concept';
+  const ls = labelStyle(n);
   const label = g.append('text')
-    .attr('class','nlabel' + (n.type==='function' ? ' lbl-function' : ''))
+    .attr('class','nlabel' + (isDense(n) ? ' lbl-dense' : ''))
     .attr('text-anchor','middle')
-    .style('font-family', (isFile||isConcept) ? 'var(--font-sans)' : 'var(--font-mono)')
-    .style('font-weight', (isFile||isConcept) ? 650 : 400)
-    .style('font-size', isFile ? '13.5px' : (isConcept ? '13px' : '12.5px'))
+    .style('font-family', ls.font)
+    .style('font-weight', ls.weight)
+    .style('font-size', ls.size)
     .style('fill','var(--color-base-content)')
     .text(n.name || n.id);
-  label.attr('y', isFile ? 30 : (isConcept ? 28 : n.r + 15));
+  label.attr('y', typeof ls.dy === 'function' ? ls.dy(n) : ls.dy);
 });
 
 /* ---------- geometry ---------- */
@@ -472,6 +762,28 @@ function draw(){
 sim.on('tick', draw);
 draw();
 
+/* ---------- mode switching ---------- */
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let glideTimer = null;
+/* Moves every node to its new home in one authored sweep, instead of teleporting. */
+function glide(px, py, ms){
+  if (glideTimer){ glideTimer.stop(); glideTimer = null; }
+  sim.stop();
+  if (!nodes.length) return;
+  if (!ms || reduceMotion){
+    for (const n of nodes){ n.x = px(n); n.y = py(n); }
+    draw();
+    return;
+  }
+  const from = nodes.map(n => ({ n, x:n.x, y:n.y }));
+  glideTimer = d3.timer(elapsed => {
+    const k = Math.min(1, elapsed/ms), e = 1 - Math.pow(1-k, 3);   // ease-out
+    for (const f of from){ f.n.x = f.x + (px(f.n)-f.x)*e; f.n.y = f.y + (py(f.n)-f.y)*e; }
+    draw();
+    if (k >= 1){ glideTimer.stop(); glideTimer = null; }
+  });
+}
+
 /* ---------- viewport: zoom / fit / label threshold (§7) ---------- */
 let currentTransform = d3.zoomIdentity;
 function updateLabelThreshold(){
@@ -483,8 +795,14 @@ svg.call(zoom).on('dblclick.zoom', null);
 
 function graphBounds(){
   if (!nodes.length) return null;
+  const orbit = layoutMode === 'orbit';
   let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
-  for (const n of nodes){ minX=Math.min(minX,n.x); minY=Math.min(minY,n.y); maxX=Math.max(maxX,n.x); maxY=Math.max(maxY,n.y); }
+  for (const n of nodes){
+    const x = orbit ? n.tx : n.x, y = orbit ? n.ty : n.y;   // frame the destination, not the flight
+    minX=Math.min(minX,x); minY=Math.min(minY,y); maxX=Math.max(maxX,x); maxY=Math.max(maxY,y);
+  }
+  if (orbit){ minX=Math.min(minX,-ORBIT_R); minY=Math.min(minY,-ORBIT_R);
+              maxX=Math.max(maxX, ORBIT_R); maxY=Math.max(maxY, ORBIT_R); }
   return { x:minX-50, y:minY-50, width:(maxX-minX)+100, height:(maxY-minY)+100 };
 }
 function fit(){
@@ -507,6 +825,27 @@ function centerOn(n){
 document.getElementById('fitBtn').addEventListener('click', fit);
 window.addEventListener('resize', fit);
 
+/* ---------- layout modes: orbit (default) and free ---------- */
+const HINT = { orbit:  'hover to trace · click to pin · drag to spin the orbit · esc to clear',
+               free:   'hover to trace · click to pin · drag nodes · esc to clear' };
+const hintEl = document.getElementById('hint');
+const modeButtons = [...document.querySelectorAll('#layoutMode [data-mode]')];
+let layoutMode = params.get('mode') === 'free' ? 'free' : 'orbit';
+function setMode(mode, animate){
+  if (mode !== 'orbit' && mode !== 'free') return;
+  layoutMode = mode;
+  for (const b of modeButtons) b.classList.toggle('btn-active', b.dataset.mode === mode);
+  orbitLayer.style('display', mode === 'orbit' && nodes.length ? null : 'none');
+  const orbitNote = document.getElementById('orbitNote');
+  if (orbitNote) orbitNote.classList.toggle('hidden', mode !== 'orbit');
+  hintEl.textContent = HINT[mode];
+  if (mode === 'orbit'){ applyOrbit(); glide(n => n.tx, n => n.ty, animate ? 650 : 0); }
+  else { glide(n => n.freeX, n => n.freeY, animate ? 650 : 0); }
+  fit();
+  updateLabelThreshold();
+}
+for (const b of modeButtons) b.addEventListener('click', () => setMode(b.dataset.mode, true));
+
 /* ---------- interaction state (§8) ---------- */
 let selectedNode = null, hoverNode = null;
 let searchQuery = '', typeFilterValue = '';
@@ -519,7 +858,9 @@ function descendantsOf(n){
 }
 function computeFocus(n){
   const focus = new Set([n]);
-  if (n.children.length) for (const d of descendantsOf(n)) focus.add(d);
+  /* A project's descendants are the whole graph, so they stay out of the focus set;
+     its files still come in through its own edges (§8). */
+  if (isHub(n) && n.type !== 'project') for (const d of descendantsOf(n)) focus.add(d);
   const related = new Set(focus);
   if (n.parent) related.add(n.parent);
   for (const e of edges){
@@ -575,6 +916,9 @@ function applyState(){
     el.style('stroke-width', highlight ? 2.6 : (CONTAINS.has(e.relation) ? 1.2 : 1.5));
   });
 
+  const activeCluster = active ? clusterOf.get(active) : null;
+  wedgeSel.style('fill-opacity', c => c === activeCluster ? 0.075 : 0);
+
   edgeLabelSel.each(function(e){
     const el = d3.select(this);
     let dim=false, show=false;
@@ -625,12 +969,12 @@ function renderDrawer(n){
   let h = '<div class="p-4">'
     + '<div class="flex items-start justify-between gap-2">'
     +   '<div class="flex items-center gap-2">'
-    +     '<span class="inline-block w-3.5 h-3.5 rounded-sm" style="background:'+typeColor(n.type)+'"></span>'
+    +     typeIcon(n.type,14)
     +     '<span class="text-xs uppercase tracking-wide opacity-60">'+esc(n.type)+'</span>'+statusBadge
     +   '</div>'
     +   '<button id="drawerClose" class="btn btn-ghost btn-xs btn-square">✕</button>'
     + '</div>'
-    + '<h2 class="text-2xl font-extrabold mt-2 break-words" style="font-family:'+(n.type==='function'?'var(--font-mono)':'var(--font-sans)')+'">'+esc(n.name)+'</h2>'
+    + '<h2 class="text-2xl font-extrabold mt-2 break-words" style="font-family:'+(isMono(n)?'var(--font-mono)':'var(--font-sans)')+'">'+esc(n.name)+'</h2>'
     + '<div class="mono text-xs opacity-50 break-all mt-1">'+esc(n.id)+'</div>';
   if (n.summary) h += sectionHtml('Summary', '<div class="text-sm">'+esc(n.summary)+'</div>');
   if (n.signature) h += sectionHtml('Signature', '<pre class="mockup-code text-xs"><code>'+esc(n.signature)+'</code></pre>');
@@ -639,6 +983,7 @@ function renderDrawer(n){
   if (n.source || n.path) h += sectionHtml('Location', '<div class="grid grid-cols-2 gap-2 mono text-xs"><div><span class="opacity-50">source</span><br>'+esc(n.source||'—')+'</div><div><span class="opacity-50">note</span><br>'+esc(n.path||'—')+'</div></div>');
   if (n.parent) h += linkSection('Part of', [n.parent]);
   if (n.children.length) h += linkSection('Contains', n.children);
+  if (n.alsoIn.length) h += linkSection('Also contained by', n.alsoIn);   // §6.1, §9.4
   const outgoing = edges.filter(e => e.source===n && relationEnabled.get(e.relation));
   const incoming = edges.filter(e => e.target===n && relationEnabled.get(e.relation));
   if (outgoing.length) h += edgeSection('Outgoing', outgoing, true);
@@ -657,10 +1002,10 @@ function showHoverCard(n, x, y){
   const parentTxt = n.parent ? ' in '+esc(n.parent.name) : '';
   hoverCard.innerHTML =
       '<div class="flex items-center gap-2 mb-1">'
-    +   '<span class="inline-block w-3 h-3 rounded-sm" style="background:'+typeColor(n.type)+'"></span>'
+    +   typeIcon(n.type,12)
     +   '<span class="text-[11px] uppercase tracking-wide opacity-60">'+esc(n.type)+parentTxt+'</span>'
     + '</div>'
-    + '<div class="'+(n.type==='function'?'mono ':'')+'font-semibold text-sm break-words">'+esc(n.name)+'</div>'
+    + '<div class="'+(isMono(n)?'mono ':'')+'font-semibold text-sm break-words">'+esc(n.name)+'</div>'
     + (n.summary ? '<div class="text-xs opacity-75 mt-1">'+esc(n.summary)+'</div>' : '');
   hoverCard.classList.remove('hidden');
   positionHoverCard(x, y);
@@ -685,9 +1030,24 @@ nodeSel
 
 /* ---------- drag + click-to-select (§6.4, §8) ---------- */
 nodeSel.call(d3.drag()
-  .on('start', (ev, n) => { n._moved=false; n._sx=ev.x; n._sy=ev.y; if (!ev.active) sim.alphaTarget(0.25).restart(); n.fx=n.x; n.fy=n.y; })
-  .on('drag',  (ev, n) => { if (Math.hypot(ev.x-n._sx, ev.y-n._sy) > 3) n._moved=true; n.fx=ev.x; n.fy=ev.y; })
-  .on('end',   (ev, n) => { if (!ev.active) sim.alphaTarget(0); n.fx=null; n.fy=null; if (!n._moved) selectNode(n); })
+  .on('start', (ev, n) => {
+    n._moved = false; n._sx = ev.x; n._sy = ev.y;
+    if (layoutMode === 'free'){ if (!ev.active) sim.alphaTarget(0.25).restart(); n.fx = n.x; n.fy = n.y; }
+  })
+  .on('drag',  (ev, n) => {
+    if (Math.hypot(ev.x-n._sx, ev.y-n._sy) > 3) n._moved = true;
+    if (layoutMode === 'orbit'){
+      if (n === core) return;                       // the centre stays put
+      ringRotation = Math.atan2(ev.y, ev.x) - Math.atan2(n.oy, n.ox);   // spin, don't displace
+      applyOrbit();
+      for (const m of nodes){ m.x = m.tx; m.y = m.ty; }
+      draw();
+    } else { n.fx = ev.x; n.fy = ev.y; }
+  })
+  .on('end',   (ev, n) => {
+    if (layoutMode === 'free'){ if (!ev.active) sim.alphaTarget(0); n.fx = null; n.fy = null; }
+    if (!n._moved) selectNode(n);
+  })
 );
 
 /* ---------- search / type filter / relation toggle / clear (§8) ---------- */
@@ -701,41 +1061,62 @@ searchInput.addEventListener('keydown', ev => {
 });
 
 const typeFilterEl = document.getElementById('typeFilter');
-for (const t of typesPresent){
+const typeDropList = document.getElementById('typeDropList');
+const typeDropLabel = document.getElementById('typeDropLabel');
+const typeDropTrigger = document.getElementById('typeDropTrigger');
+/* The join is wide with seven types, so under 1280px it becomes a dropdown (§9.1). */
+for (const t of typesListed){
   const count = nodes.filter(n => n.type===t).length;
+  const inner = typeIcon(t,12) + '<span>'+esc(t)+'</span> <span class="mono text-[10px] opacity-60">'+count+'</span>';
   const btn = document.createElement('button');
-  btn.className = 'btn btn-sm join-item typebtn';
+  btn.className = 'btn btn-sm join-item typebtn inline-flex items-center gap-1.5';
   btn.dataset.type = t;
-  btn.innerHTML = '<span class="swatch" style="background:'+typeColor(t)+'"></span> '+esc(t)+' <span class="mono text-[10px] opacity-60">'+count+'</span>';
-  btn.addEventListener('click', () => { typeFilterValue = (typeFilterValue===t) ? '' : t; updateTypeButtons(); applyState(); });
+  btn.innerHTML = inner;
+  btn.addEventListener('click', () => setTypeFilter(typeFilterValue===t ? '' : t));
   typeFilterEl.appendChild(btn);
+  const li = document.createElement('li');
+  const dbtn = document.createElement('button');
+  dbtn.className = 'typebtn inline-flex items-center gap-2';
+  dbtn.dataset.type = t;
+  dbtn.innerHTML = inner;
+  dbtn.addEventListener('click', () => setTypeFilter(typeFilterValue===t ? '' : t));
+  li.appendChild(dbtn); typeDropList.appendChild(li);
 }
-function updateTypeButtons(){
-  for (const b of typeFilterEl.children) b.classList.toggle('btn-active', b.dataset.type === typeFilterValue);
+function setTypeFilter(t){
+  typeFilterValue = t;
+  for (const b of document.querySelectorAll('.typebtn')) b.classList.toggle('btn-active', b.dataset.type === typeFilterValue);
+  if (typeDropTrigger) typeDropTrigger.classList.toggle('btn-active', !!typeFilterValue);
+  if (typeDropLabel) typeDropLabel.textContent = typeFilterValue || 'Types';
+  applyState();
 }
 
 const legendEl = document.getElementById('legend');
 function buildLegend(){
   let h = '<div class="text-xs font-bold opacity-70 mb-2">How to read it</div>';
-  for (const t of typesPresent){
+  for (const t of typesListed){
     const count = nodes.filter(n => n.type===t).length;
-    const icon = t==='concept'
-      ? '<svg width="14" height="14" viewBox="-8 -8 16 16"><path d="M 0 -6 L 6 0 L 0 6 L -6 0 Z" fill="'+typeColor(t)+'"/></svg>'
-      : '<svg width="14" height="14" viewBox="-8 -8 16 16"><circle r="6" fill="'+typeColor(t)+'"/></svg>';
-    h += '<div class="flex items-center gap-2 text-xs py-0.5">'+icon+'<span>'+esc(t)+'</span><span class="mono opacity-50 ml-auto">'+count+'</span></div>';
+    h += '<div class="flex items-center gap-2 text-xs py-0.5">'+typeIcon(t,14)+'<span>'+esc(t)+'</span><span class="mono opacity-50 ml-auto">'+count+'</span></div>';
   }
   h += '<div class="divider my-2"></div><div class="text-xs font-bold opacity-70 mb-2">Relations</div>';
-  for (const rel of relations){
+  for (const rel of relationsListed){                            // contains last (§9.2)
     const count = edges.filter(e => e.relation===rel).length;
     const color = relColor(rel);
-    const dashed = rel==='documents' ? ' stroke-dasharray="5 4"' : (CONTAINS.has(rel) ? ' stroke-dasharray="2 3"' : '');
-    const arrow = CONTAINS.has(rel) ? '' : '<path d="M 21 2 L 27 5 L 21 8 Z" fill="'+color+'"/>';
+    const dash = relDash(rel);
+    const arrow = NO_ARROW.has(rel) ? '' : '<path d="M 21 2 L 27 5 L 21 8 Z" fill="'+color+'"/>';
     h += '<div class="flex items-center gap-2 text-xs py-0.5">'
        + '<input type="checkbox" class="checkbox checkbox-xs" data-rel="'+esc(rel)+'" '+(relationEnabled.get(rel)?'checked':'')+'>'
-       + '<svg width="28" height="10" viewBox="0 0 28 10"><line x1="0" y1="5" x2="21" y2="5" stroke="'+color+'" stroke-width="1.5"'+dashed+'/>'+arrow+'</svg>'
+       + '<svg width="28" height="10" viewBox="0 0 28 10"><line x1="0" y1="5" x2="21" y2="5" stroke="'+color+'" stroke-width="'+relWidth(rel)+'"'
+       + (dash ? ' stroke-dasharray="'+dash+'"' : '')+'/>'+arrow+'</svg>'
        + '<span>'+esc(rel)+'</span><span class="mono opacity-50 ml-auto">'+count+'</span></div>';
   }
+  if (containLinks.length){
+    h += '<div class="divider my-2"></div><div id="orbitNote" class="text-[11px] leading-snug opacity-60">'
+       + 'Orbit rings: the centre is the container, the dashed ring holds what it contains, '
+       + 'and each node\u2019s members orbit around it.</div>';
+  }
   legendEl.innerHTML = h;
+  const note = document.getElementById('orbitNote');
+  if (note) note.classList.toggle('hidden', layoutMode !== 'orbit');
   legendEl.querySelectorAll('input[data-rel]').forEach(cb => {
     cb.addEventListener('change', () => { relationEnabled.set(cb.dataset.rel, cb.checked); applyState(); });
   });
@@ -746,7 +1127,7 @@ function clearAll(){
   selectedNode = null; closeDrawer();
   hoverNode = null; hideHoverCard();
   searchQuery = ''; searchInput.value = '';
-  typeFilterValue = ''; updateTypeButtons();
+  setTypeFilter('');
   applyState();
 }
 svg.on('click', ev => { if (!ev.target.closest('.node')) clearAll(); });
@@ -757,7 +1138,18 @@ window.addEventListener('keydown', ev => {
 
 /* ---------- boot ---------- */
 document.getElementById('stats').textContent = nodes.length + ' nodes · ' + edges.length + ' edges';
-requestAnimationFrame(() => { fit(); updateLabelThreshold(); });
+/* ?still=1 skips the entrance, for screenshots, embeds and printing. */
+const animate = !reduceMotion && params.get('still') !== '1';
+if (layoutMode === 'orbit' && animate && nodes.length){
+  for (const n of nodes){ n.x = n.tx*0.16; n.y = n.ty*0.16; }   // gathered at the centre...
+  draw();
+}
+requestAnimationFrame(() => setMode(layoutMode, animate));       // ...then out into orbit (§6.5)
+/* ?select=<id> opens a node straight away: deep links from an answer or a note. */
+const bootSelect = params.get('select');
+if (bootSelect && byId.has(bootSelect)){
+  setTimeout(() => { selectedNode = byId.get(bootSelect); openDrawer(selectedNode); centerOn(selectedNode); applyState(); }, 420);
+}
 </script>
 </body>
 </html>

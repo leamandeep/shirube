@@ -1,6 +1,6 @@
 ---
 name: shirube
-description: "Retrieve and record project knowledge through a graph-routed memory index. Use whenever answering questions about a codebase or knowledge base that has a `graph/nodes.jsonl` + `graph/shirube.db` workspace, or when ingesting new sources, code, documents, or work sessions into long-lived memory. Teaches the route-only-then-verify workflow: search the graph, open only routed Markdown notes, confirm exact behavior against original sources."
+description: "Retrieve and record project knowledge through a graph-routed memory index. Use whenever answering questions about a codebase or knowledge base that has a `.shirube/graph/nodes.jsonl` + `.shirube/graph/shirube.db` workspace, or when ingesting new sources, code, documents, or work sessions into long-lived memory. Teaches the route-only-then-verify workflow: search the graph, open only routed Markdown notes, confirm exact behavior against original sources."
 ---
 
 # shirube — graph-routed markdown memory
@@ -16,7 +16,13 @@ shirube --version                              # on PATH
 SHIRUBE=/path/to/shirube/target/release/shirube --version   # built from a checkout
 ```
 
-Use `--db PATH` for any workspace that is not the current directory (default `graph/shirube.db`).
+Everything shirube generates lives under `.shirube/` at the project root: `.shirube/graph/`
+for the JSONL stores, DB and visualizer, `.shirube/index/` for entry-point indexes, and
+`.shirube/notes/` as the default home for the Markdown notes a node's `path` points at
+(write the path relative to the project root: `.shirube/notes/thing.md`). Original sources
+stay wherever the project keeps them.
+
+Use `--db PATH` for any workspace that is not the current directory (default `.shirube/graph/shirube.db`).
 
 ## Retrieval workflow
 
@@ -54,8 +60,8 @@ When asked to ingest a source, codebase, or work session:
 1. Confirm the source is readable.
 2. `shirube search` first — **update existing nodes rather than duplicating them.**
 3. Extract durable knowledge, not everything in the source.
-4. Write or update focused Markdown notes (templates in `references/schema.md`).
-5. Append node lines to `graph/nodes.jsonl`, edge lines to `graph/edges.jsonl`.
+4. Write or update focused Markdown notes in `.shirube/notes/` (templates in `references/schema.md`).
+5. Append node lines to `.shirube/graph/nodes.jsonl`, edge lines to `.shirube/graph/edges.jsonl`.
 6. `shirube import` (rebuilds the index and regenerates `viz.html`).
 7. `shirube audit` — fix broken paths, dangling edges, duplicates.
 8. Report: nodes/edges added, notes written, sources inspected, anything unverified.

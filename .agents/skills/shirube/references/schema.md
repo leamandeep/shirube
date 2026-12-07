@@ -1,6 +1,6 @@
 # Schema and note templates
 
-## Node (`graph/nodes.jsonl`, one JSON object per line)
+## Node (`.shirube/graph/nodes.jsonl`, one JSON object per line)
 
 | Field | Required | Meaning |
 |---|---|---|
@@ -8,7 +8,7 @@
 | `type` | yes | `function`, `class`, `module`, `file`, `concept`, `decision`, `project`, `document`, `dataset`, `milestone` |
 | `name` | yes | Display name |
 | `summary` | yes | Routing hint: what it is **and when to fetch it**. 1–2 sentences. |
-| `path` | no | Markdown note, relative to the workspace root |
+| `path` | no | Markdown note, relative to the workspace root. Default home: `.shirube/notes/` |
 | `source` | no | Original authority: file path, doc, or URL |
 | `status` | yes | `current`, `stale`, `superseded`, `needs_review` |
 | `updated` | no | Last verified date, `YYYY-MM-DD` |
@@ -22,10 +22,10 @@ JSONL contains. Keep them short and refresh them when the source changes.
 Example:
 
 ```json
-{"id":"function:data_array.select","type":"function","name":"select","summary":"The selection engine: general multi-dim selection from DimSel. Fetch for selection-method questions.","path":"notes/data_array.md","source":"src/data_array.zig","status":"current","updated":"2026-12-06","aliases":["selection engine"],"signature":"pub fn select(self: *DataArray, dim_sel: DimSel) !*DataArray","detail":"Builds the output dims by resolving each DimSel; .one drops the dim, .slice/.vector gather."}
+{"id":"function:data_array.select","type":"function","name":"select","summary":"The selection engine: general multi-dim selection from DimSel. Fetch for selection-method questions.","path":".shirube/notes/data_array.md","source":"src/data_array.zig","status":"current","updated":"2026-12-06","aliases":["selection engine"],"signature":"pub fn select(self: *DataArray, dim_sel: DimSel) !*DataArray","detail":"Builds the output dims by resolving each DimSel; .one drops the dim, .slice/.vector gather."}
 ```
 
-## Edge (`graph/edges.jsonl`)
+## Edge (`.shirube/graph/edges.jsonl`)
 
 ```json
 {"source":"function:data_array.selMethod","target":"function:data_array.select","relation":"calls","provenance":"src/data_array.zig:142"}
@@ -107,10 +107,11 @@ Do not copy a whole document into the note.
 ## Layout
 
 ```text
-graph/nodes.jsonl      canonical node store
-graph/edges.jsonl      canonical edge store
-graph/shirube.db       derived index (rebuildable via import)
-graph/viz.html         derived visualizer
-index/ROOT.md          entry point index
-<project>/notes/*.md   detailed knowledge notes
+.shirube/graph/nodes.jsonl        canonical node store
+.shirube/graph/edges.jsonl        canonical edge store
+.shirube/graph/shirube.db         derived index (rebuildable via import)
+.shirube/graph/viz.html           derived visualizer
+.shirube/index/ROOT.md            entry point index
+.shirube/notes/*.md               detailed knowledge notes (default home for `path`)
+.shirube/.gitignore               excludes the derived files above from git
 ```
